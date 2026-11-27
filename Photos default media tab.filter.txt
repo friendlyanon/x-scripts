@@ -1,0 +1,2 @@
+! Clicking on "Media" will open "Photos" instead of "Videos"
+||abs.twimg.com/x-web/x-web/assets/*.js$domain=x.com,replace=/(\x60\/\x24username\/media)(\x60)/$1?filter=photo$2/

@@ -1,0 +1,2 @@
+! Companion filter list for the "Body handlers" userscript
+||abs.twimg.com/x-web/x-web/assets/*.js$domain=x.com,replace=/(\.initialized=)!0;/$1((await window.hydrating?.()),!0);/

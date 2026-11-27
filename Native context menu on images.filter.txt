@@ -1,0 +1,2 @@
+! Disables the context menu override on images
+||abs.twimg.com/x-web/x-web/assets/*.js$domain=x.com,replace=/function\(\w+\)\{\w+\.preload\(\),(\w+)\(\w+\.pointerType===\x60touch\x60\|\|\w+\.shiftKey\)\}/()=>{$1(!0)}/
