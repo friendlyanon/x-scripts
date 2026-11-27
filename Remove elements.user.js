@@ -70,7 +70,8 @@ const hideAll = (nodes) => {
 }
 
 const bubbles = new WeakSet();
-new MutationObserver((mutations, observer) => {
+const bubblesObserverOptions = { childList: true };
+const bubblesObserver = new MutationObserver((mutations) => {
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
       if (node.tagName !== "DIV" || !node.hasAttribute("data-base-ui-portal")) continue;
@@ -90,11 +91,19 @@ new MutationObserver((mutations, observer) => {
         const child = node.lastElementChild;
         if (child.tagName !== "DIV" || child.dataset.slot !== "xds-modal-viewport") continue;
         bubbles.add(node);
-        observer.observe(node, { childList: true });
+        bubblesObserver.observe(node, bubblesObserverOptions);
       }
     }
   }
-}).observe(document.body, { childList: true });
+});
+
+bubblesObserver.observe(document.body, bubblesObserverOptions);
+document.addEventListener("fullscreenchange", () => {
+  const node = document.fullscreenElement;
+  if (node === null || node.firstElementChild?.tagName !== "VIDEO") return;
+  bubbles.add(node);
+  bubblesObserver.observe(node, bubblesObserverOptions);
+});
 
 let timer = null;
 const run = () => {
