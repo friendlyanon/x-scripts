@@ -10,7 +10,7 @@
 const hooks = (window.__xhooks ??= { requests: [], bodies: [] });
 
 const hasPromoted = (entry) => entry.entry_id.includes("-promoted-tweet-");
-const tweetVerboten = /^tweetdetail(?:relatedtweets|morefromauthor)-/;
+const tweetVerboten = /^(?:tweetdetail(?:relatedtweets|morefromauthor)|who-to-follow)-/;
 function cleanup(objs) {
   let found = false;
   for (const { entries } of objs) {
@@ -26,8 +26,9 @@ function cleanup(objs) {
   return found;
 }
 
+const endpoints = new Set(["TweetDetail", "UserOriginalsTimeline"]);
 hooks.bodies.push([
-  (endpoint) => endpoint === "TweetDetail",
+  (endpoint) => endpoints.has(endpoint),
   (key, value) => key === "__typename" && value === "TimelineAddEntries",
   cleanup,
 ]);
