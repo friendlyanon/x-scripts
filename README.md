@@ -5,6 +5,7 @@
   - [Reveal sensitive media.user.js](https://raw.githubusercontent.com/friendlyanon/x-scripts/refs/heads/master/Reveal%20sensitive%20media.user.js)
 - [Remove elements.user.js](https://raw.githubusercontent.com/friendlyanon/x-scripts/refs/heads/master/Remove%20elements.user.js)
 - [Quit media viewer easier.user.js](https://raw.githubusercontent.com/friendlyanon/x-scripts/refs/heads/master/Quit%20media%20viewer%20easier.user.js)
+- [twemojify.user.js](https://raw.githubusercontent.com/friendlyanon/x-scripts/refs/heads/master/twemojify.user.js)
 - [Photos default media tab.filter.txt](https://github.com/friendlyanon/x-scripts/blob/master/Photos%20default%20media%20tab.filter.txt)
 - [Native context menu on images.filter.txt](https://github.com/friendlyanon/x-scripts/blob/master/Native%20context%20menu%20on%20images.filter.txt)
 
