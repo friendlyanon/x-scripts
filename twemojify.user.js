@@ -17,7 +17,6 @@ const emojiTitles = new Map(
 const MISSING_EMOJI_KEY = "twemojify.missing-emojis";
 const missingEmojiCodepoints = new Set(GM_getValue(MISSING_EMOJI_KEY, []));
 const fallbackEmojiRegex = /(?<!\u200D)\p{Extended_Pictographic}(?![\u200D\uFE0E\uFE0F]|\p{Emoji_Modifier})/gu;
-const emojiParserRegex = new RegExp(`${emojiRegex.source}|(?<fallback>${fallbackEmojiRegex.source})`, "gu");
 
 const EMOJI_CLASS = "twemojify-emoji";
 const ASSET_HOST = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@main/assets/svg";
@@ -32,11 +31,20 @@ const codePointToString = (char, offset) =>
   (offset ? "-" : "") + char.codePointAt(0).toString(16);
 
 function parse(text) {
-  emojiParserRegex.lastIndex = 0;
   const entities = [];
-  for (let result; (result = emojiParserRegex.exec(text));) {
+  let searchFrom = 0;
+  for (;;) {
+    emojiRegex.lastIndex = searchFrom;
+    fallbackEmojiRegex.lastIndex = searchFrom;
+    const emojiResult = emojiRegex.exec(text);
+    const fallbackResult = fallbackEmojiRegex.exec(text);
+    if (!emojiResult && !fallbackResult) break;
+    const isFallback = Boolean(
+      fallbackResult && (!emojiResult || fallbackResult.index < emojiResult.index),
+    );
+    const result = isFallback ? fallbackResult : emojiResult;
+    searchFrom = result.index + result[0].length;
     const matchedText = result[0];
-    const isFallback = result.groups?.fallback !== undefined;
     const variation =
       matchedText === "\uFE0F"
         ? text.slice(0, result.index + matchedText.length).match(VS16_EMOJI_REGEX)?.[0]
