@@ -91,7 +91,6 @@ function replaceTextWithEmojis(textNode, entities) {
     const holder = doc.createElement("span");
     holder.className = EMOJI_CLASS;
     holder.style.display = "inline";
-    holder.style.whiteSpace = "pre-wrap";
     holder.style.flexShrink = "0";
     holder.setAttribute("aria-label", description);
     holder.setAttribute("data-twemojify-emoji", ent.text);
