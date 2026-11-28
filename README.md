@@ -10,4 +10,4 @@
 - [Native context menu on images.filter.txt](https://github.com/friendlyanon/x-scripts/blob/master/Native%20context%20menu%20on%20images.filter.txt)
 
 All the filters must be manually copied to the `My filters` page of uBlock Origin.  
-You must alse enable `Allow custom filters requiring trust` for them to work.
+You must also enable `Allow custom filters requiring trust` for them to work.
