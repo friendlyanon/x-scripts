@@ -2,6 +2,8 @@
 // @name     Twemojify - x.com
 // @match    https://x.com/*
 // @grant    GM_getResourceText
+// @grant    GM_getValue
+// @grant    GM_setValue
 // @resource titles https://cdn.jsdelivr.net/npm/emojibase-data@18.0.0/en/compact.json
 // ==/UserScript==
 
@@ -12,30 +14,57 @@ const emojiRegex = /(?:\ud83d\udc68\ud83c\udffb\u200d\u2764\ufe0f\u200d\ud83d\ud
 const emojiTitles = new Map(
   JSON.parse(GM_getResourceText("titles")).map(({ unicode, label }) => [unicode, label]),
 );
+const MISSING_EMOJI_KEY = "twemojify.missing-emojis";
+const missingEmojiCodepoints = new Set(GM_getValue(MISSING_EMOJI_KEY, []));
+const fallbackEmojiRegex = /(?<!\u200D)\p{Extended_Pictographic}(?![\u200D\uFE0E\uFE0F]|\p{Emoji_Modifier})/gu;
+const emojiParserRegex = new RegExp(`${emojiRegex.source}|(?<fallback>${fallbackEmojiRegex.source})`, "gu");
 
 const EMOJI_CLASS = "twemojify-emoji";
 const ASSET_HOST = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@main/assets/svg";
 const IGNORED_PARENTS = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "IFRAME", "NOSCRIPT"]);
 
+const VS16_REGEX = /\uFE0F/g;
 const removeVS16s = (rawEmoji) =>
-  rawEmoji.includes("\u200d") ? rawEmoji : rawEmoji.replace(/\uFE0F/g, "");
+  rawEmoji.includes("\u200d") ? rawEmoji : rawEmoji.replace(VS16_REGEX, "");
 const CODE_POINT_REGEX = /./gu;
+const VS16_EMOJI_REGEX = /\p{Emoji}\uFE0F$/u;
 const codePointToString = (char, offset) =>
   (offset ? "-" : "") + char.codePointAt(0).toString(16);
 
 function parse(text) {
-  emojiRegex.lastIndex = 0;
+  emojiParserRegex.lastIndex = 0;
   const entities = [];
-  for (let result; (result = emojiRegex.exec(text));) {
-    const text = result[0];
-    const codepoints = removeVS16s(text).replace(CODE_POINT_REGEX, codePointToString);
+  for (let result; (result = emojiParserRegex.exec(text));) {
+    const matchedText = result[0];
+    const isFallback = result.groups?.fallback !== undefined;
+    const variation =
+      matchedText === "\uFE0F"
+        ? text.slice(0, result.index + matchedText.length).match(VS16_EMOJI_REGEX)?.[0]
+        : null;
+    const emojiText = variation || matchedText;
+    const start = result.index + matchedText.length - emojiText.length;
+    const codepoints = removeVS16s(emojiText).replace(CODE_POINT_REGEX, codePointToString);
     if (!codepoints) continue;
-    entities.push({
+    const prev = entities.at(-1);
+    const mergeVariation =
+      variation && prev?.end === result.index && prev.text === emojiText.slice(0, -1);
+    if (missingEmojiCodepoints.has(codepoints)) {
+      if (mergeVariation) entities.pop();
+      continue;
+    }
+    const entity = {
       codepoints: codepoints,
-      start: result.index,
-      end: result.index + text.length,
-      text,
-    });
+      start,
+      end: start + emojiText.length,
+      text: emojiText,
+      isFallback: isFallback || Boolean(variation && !mergeVariation),
+    };
+    if (mergeVariation) {
+      entity.isFallback ||= prev.isFallback;
+      entities[entities.length - 1] = entity;
+    } else {
+      entities.push(entity);
+    }
   }
   return entities;
 }
@@ -86,6 +115,10 @@ function replaceTextWithEmojis(textNode, entities) {
         image.remove();
         fallback.style.fontSize = "";
         fallback.style.lineHeight = "";
+        if (ent.isFallback) {
+          missingEmojiCodepoints.add(ent.codepoints);
+          GM_setValue(MISSING_EMOJI_KEY, [...missingEmojiCodepoints]);
+        }
       },
       { once: true },
     );
