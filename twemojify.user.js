@@ -88,6 +88,16 @@ function isEligible(node) {
   return true;
 }
 
+const holderStyle = { display: "inline", flexShrink: "0" };
+const fallbackStyle = { fontSize: "0px", lineHeight: "0px" };
+const errorFallbackStyle = { fontSize: "", lineHeight: "" };
+const imageStyle = {
+  cursor: "text",
+  width: "1.2em",
+  height: "1.2em",
+  display: "inline-block",
+  verticalAlign: "-0.2em",
+};
 function replaceTextWithEmojis(textNode, entities) {
   if (entities.length === 0) return;
   const doc = textNode.ownerDocument;
@@ -98,30 +108,24 @@ function replaceTextWithEmojis(textNode, entities) {
     const description = emojiTitles.get(ent.text) || ent.text;
     const holder = doc.createElement("span");
     holder.className = EMOJI_CLASS;
-    holder.style.display = "inline";
-    holder.style.flexShrink = "0";
+    Object.assign(holder.style, holderStyle);
     holder.setAttribute("aria-label", description);
     holder.setAttribute("data-twemojify-emoji", ent.text);
     const fallback = doc.createElement("span");
     fallback.textContent = ent.text;
     fallback.className = "twemojify-fallback";
-    fallback.style.fontSize = "0px";
-    fallback.style.lineHeight = "0px";
+    Object.assign(fallback.style, fallbackStyle);
     holder.appendChild(fallback);
     const image = doc.createElement("img");
     image.alt = "";
     image.title = description;
     image.setAttribute("data-twemojify-emoji", ent.text);
-    image.style.width = "1.2em";
-    image.style.height = "1.2em";
-    image.style.display = "inline-block";
-    image.style.verticalAlign = "-0.2em";
+    Object.assign(image.style, imageStyle);
     image.addEventListener(
       "error",
       () => {
         image.remove();
-        fallback.style.fontSize = "";
-        fallback.style.lineHeight = "";
+        Object.assign(fallback.style, errorFallbackStyle);
         if (ent.isFallback) {
           missingEmojiCodepoints.add(ent.codepoints);
           GM_setValue(MISSING_EMOJI_KEY, [...missingEmojiCodepoints]);
