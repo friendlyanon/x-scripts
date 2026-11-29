@@ -22,6 +22,7 @@ div > div + button[aria-label=Share],
 body > div.contents:has(> div[data-base-ui-portal] > div.x-commerce),
 div[aria-label="Get Grok Bot with X Premium"],
 [data-slot=xds-dock] > div:has(> [aria-label="Expand Grok"]),
+div.backdrop-blur-md > button[aria-label=Grok]:has(+ button[aria-label=Search]),
 [data-x-hidden],
 [data-x-hidden-a] > div > div > button.max-w-full {
   display: none !important;
