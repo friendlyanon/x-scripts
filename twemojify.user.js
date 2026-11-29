@@ -88,15 +88,24 @@ function isEligible(node) {
   return true;
 }
 
-const holderStyle = { display: "inline", flexShrink: "0" };
-const fallbackStyle = { fontSize: "0px", lineHeight: "0px" };
-const errorFallbackStyle = { fontSize: "", lineHeight: "" };
+function onerror(doc, ent, image) {
+  const fallback = doc.createElement("span");
+  fallback.className = EMOJI_CLASS;
+  fallback.textContent = ent.text;
+  image.replaceWith(fallback);
+  if (!ent.isFallback) return;
+  missingEmojiCodepoints.add(ent.codepoints);
+  GM_setValue(MISSING_EMOJI_KEY, [...missingEmojiCodepoints]);
+}
+
 const imageStyle = {
   width: "1.2em",
   height: "1.2em",
   display: "inline-block",
+  margin: "0 .05em 0 .1em",
   verticalAlign: "-0.2em",
 };
+const once = { once: true };
 function replaceTextWithEmojis(textNode, entities) {
   if (entities.length === 0) return;
   const doc = textNode.ownerDocument;
@@ -105,36 +114,14 @@ function replaceTextWithEmojis(textNode, entities) {
   for (const ent of entities) {
     if (ent.start > pos) frag.appendChild(doc.createTextNode(textNode.data.slice(pos, ent.start)));
     const description = emojiTitles.get(ent.text) || ent.text;
-    const holder = doc.createElement("span");
-    holder.className = EMOJI_CLASS;
-    Object.assign(holder.style, holderStyle);
-    holder.setAttribute("aria-label", description);
-    holder.setAttribute("data-twemojify-emoji", ent.text);
-    const fallback = doc.createElement("span");
-    fallback.textContent = ent.text;
-    fallback.className = "twemojify-fallback";
-    Object.assign(fallback.style, fallbackStyle);
-    holder.appendChild(fallback);
     const image = doc.createElement("img");
-    image.alt = "";
+    image.className = EMOJI_CLASS;
+    image.alt = ent.text;
     image.title = description;
-    image.setAttribute("data-twemojify-emoji", ent.text);
     image.setAttribute("draggable", "false");
     Object.assign(image.style, imageStyle);
-    image.addEventListener(
-      "error",
-      () => {
-        image.remove();
-        Object.assign(fallback.style, errorFallbackStyle);
-        if (ent.isFallback) {
-          missingEmojiCodepoints.add(ent.codepoints);
-          GM_setValue(MISSING_EMOJI_KEY, [...missingEmojiCodepoints]);
-        }
-      },
-      { once: true },
-    );
-    holder.prepend(image);
-    frag.appendChild(holder);
+    image.addEventListener("error", onerror.bind(null, doc, ent, image), once);
+    frag.appendChild(image);
     image.src = `${ASSET_HOST}/${ent.codepoints}.svg`;
     pos = ent.end;
   }
@@ -153,59 +140,6 @@ function processSubtree(root) {
   }
   for (const node of textNodes) processNode(node);
 }
-
-const BLOCK_ELEMENTS = new Set([
-  "ADDRESS", "ARTICLE", "BLOCKQUOTE", "DD", "DIV", "DL", "DT", "FIELDSET",
-  "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5",
-  "H6", "HEADER", "LI", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE",
-  "TR", "UL",
-]);
-
-function clipboardText(node) {
-  if (node.nodeType === Node.TEXT_NODE) return node.data;
-  if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE)
-    return "";
-  if (node.nodeType === Node.ELEMENT_NODE && node.tagName === "BR") return "\n";
-  if (node.nodeType === Node.ELEMENT_NODE && node.tagName === "IMG") return node.alt || "";
-  const text = Array.from(node.childNodes, clipboardText).join("");
-  return BLOCK_ELEMENTS.has(node.tagName) && text && !text.endsWith("\n")
-    ? `${text}\n`
-    : text;
-}
-
-function copyEmojiText(event) {
-  const selection = window.getSelection();
-  if (!event.clipboardData || !selection || selection.isCollapsed || selection.rangeCount === 0)
-    return;
-
-  const range = selection.getRangeAt(0);
-  const holders = document.querySelectorAll(`.${EMOJI_CLASS}`);
-  if (![...holders].some((holder) => range.intersectsNode(holder))) return;
-
-  const fragment = range.cloneContents();
-  const doc = document;
-  for (const holder of fragment.querySelectorAll(`.${EMOJI_CLASS}`)) {
-    holder.replaceWith(doc.createTextNode(holder.getAttribute("data-twemojify-emoji")));
-  }
-  for (const image of fragment.querySelectorAll("img[data-twemojify-emoji]")) {
-    if (image.nextElementSibling?.classList.contains("twemojify-fallback")) {
-      image.remove();
-    } else {
-      image.replaceWith(doc.createTextNode(image.getAttribute("data-twemojify-emoji")));
-    }
-  }
-  for (const fallback of fragment.querySelectorAll(".twemojify-fallback")) {
-    fallback.replaceWith(doc.createTextNode(fallback.textContent));
-  }
-
-  const html = doc.createElement("div");
-  html.appendChild(fragment.cloneNode(true));
-  event.clipboardData.setData("text/plain", clipboardText(fragment));
-  event.clipboardData.setData("text/html", html.innerHTML);
-  event.preventDefault();
-}
-
-document.addEventListener("copy", copyEmojiText);
 
 const pending = new Set();
 const mutationObserver = new MutationObserver(mutations => {
