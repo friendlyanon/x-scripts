@@ -101,9 +101,9 @@ function onerror(doc, ent, image) {
 const imageStyle = {
   width: "1.2em",
   height: "1.2em",
+  margin: "0 .075em 0",
   display: "inline-block",
-  margin: "0 .05em 0 .1em",
-  verticalAlign: "-0.2em",
+  verticalAlign: "-20%",
 };
 const once = { once: true };
 function replaceTextWithEmojis(textNode, entities) {
