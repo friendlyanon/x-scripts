@@ -92,7 +92,6 @@ const holderStyle = { display: "inline", flexShrink: "0" };
 const fallbackStyle = { fontSize: "0px", lineHeight: "0px" };
 const errorFallbackStyle = { fontSize: "", lineHeight: "" };
 const imageStyle = {
-  cursor: "text",
   width: "1.2em",
   height: "1.2em",
   display: "inline-block",
@@ -120,6 +119,7 @@ function replaceTextWithEmojis(textNode, entities) {
     image.alt = "";
     image.title = description;
     image.setAttribute("data-twemojify-emoji", ent.text);
+    image.setAttribute("draggable", "false");
     Object.assign(image.style, imageStyle);
     image.addEventListener(
       "error",
