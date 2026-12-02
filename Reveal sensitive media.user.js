@@ -9,9 +9,9 @@
 
 const hooks = (window.__xhooks ??= { requests: [], bodies: [] });
 
-const sensitiveEndpoints = new Set(["TweetDetail", "UserPhotoTimeline"]);
+const endpoints = new Set(["tweetMediaViewerQuery", "TweetDetail", "UserPhotoTimeline"]);
 hooks.bodies.push([
-  (endpoint) => sensitiveEndpoints.has(endpoint),
+  (endpoint) => endpoints.has(endpoint),
   (key) => key === "sensitive_media_warning",
   (entities) => {
     for (const x of entities) {
@@ -21,9 +21,8 @@ hooks.bodies.push([
   },
 ]);
 
-const timelineEndpoints = new Set(["tweetMediaViewerQuery", "TweetDetail", "UserPhotoTimeline"]);
 hooks.bodies.push([
-  (endpoint) => timelineEndpoints.has(endpoint),
+  (endpoint) => endpoints.has(endpoint),
   (key, value) => key === "__typename" && value === "TweetWithVisibilityResults",
   (objs) => {
     for (const o of objs) {
