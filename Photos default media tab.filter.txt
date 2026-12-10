@@ -1,2 +1,3 @@
 ! Clicking on "Media" will open "Photos" instead of "Videos"
 ||abs.twimg.com/x-web/x-web/assets/*.js$domain=x.com,replace=/(\x60\/\x24username\/media)(\x60)/$1?filter=photo$2/
+||abs.twimg.com/x-web/x-web/assets/*.js$domain=x.com,replace=/(let \w+=)(\w+)(===\x60posts\x60\?\x60\x2f\x24\{)(\w+)(\}\x60:)(\x60\x2f\x24\{\w+\}\x2f\x24\{\w+\}\x60,)/$1$2$3$4$5$2===`media`?`\/${$4}\/media?filter=photo`:$6/
