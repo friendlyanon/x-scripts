@@ -122,7 +122,7 @@ async function loaded() {
     const endpoint = endpoints.get(o.requestId);
     if (!endpoint) return;
     endpoints.delete(o.requestId);
-    if (o.result?.kind !== "Result.Ok" || typeof o.result.value !== "string") return;
+    if (o.result?.kind !== 0 || typeof o.result.value !== "string") return;
     return process(endpoint, () => Promise.resolve(o.result.value)).then((data) => {
       if (data !== null) o.result.value = JSON.stringify(data);
     });
