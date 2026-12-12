@@ -27,6 +27,8 @@ const removeVS16s = (rawEmoji) =>
   rawEmoji.includes("\u200d") ? rawEmoji : rawEmoji.replace(VS16_REGEX, "");
 const CODE_POINT_REGEX = /./gu;
 const VS16_EMOJI_REGEX = /\p{Emoji}\uFE0F$/u;
+const EMOJI_MODIFIER_REGEX = /^\p{Emoji_Modifier}$/u;
+const EMOJI_REGEX = /^\p{Emoji}$/u;
 const codePointToString = (char, offset) =>
   (offset ? "-" : "") + char.codePointAt(0).toString(16);
 
@@ -43,19 +45,34 @@ function parse(text) {
       fallbackResult && (!emojiResult || fallbackResult.index < emojiResult.index),
     );
     const result = isFallback ? fallbackResult : emojiResult;
-    searchFrom = result.index + result[0].length;
-    const matchedText = result[0];
+    let matchedIndex = result.index;
+    let matchedText = result[0];
+    if (EMOJI_MODIFIER_REGEX.test(matchedText)) {
+      const prefix = Array.from(text.slice(0, matchedIndex));
+      const previous = prefix.at(-1);
+      if (!previous || !EMOJI_REGEX.test(previous)) {
+        searchFrom = matchedIndex + matchedText.length;
+        continue;
+      }
+      matchedIndex -= previous.length;
+      matchedText = previous + matchedText;
+    }
+    const modifierCodePoint = text.codePointAt(matchedIndex + matchedText.length);
+    if (modifierCodePoint && EMOJI_MODIFIER_REGEX.test(String.fromCodePoint(modifierCodePoint))) {
+      matchedText += String.fromCodePoint(modifierCodePoint);
+    }
+    searchFrom = matchedIndex + matchedText.length;
     const variation =
       matchedText === "\uFE0F"
-        ? text.slice(0, result.index + matchedText.length).match(VS16_EMOJI_REGEX)?.[0]
+        ? text.slice(0, matchedIndex + matchedText.length).match(VS16_EMOJI_REGEX)?.[0]
         : null;
     const emojiText = variation || matchedText;
-    const start = result.index + matchedText.length - emojiText.length;
+    const start = matchedIndex + matchedText.length - emojiText.length;
     const codepoints = removeVS16s(emojiText).replace(CODE_POINT_REGEX, codePointToString);
     if (!codepoints) continue;
     const prev = entities.at(-1);
     const mergeVariation =
-      variation && prev?.end === result.index && prev.text === emojiText.slice(0, -1);
+      variation && prev?.end === matchedIndex && prev.text === emojiText.slice(0, -1);
     if (missingEmojiCodepoints.has(codepoints)) {
       if (mergeVariation) entities.pop();
       continue;
