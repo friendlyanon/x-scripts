@@ -105,6 +105,64 @@ replaceWith(window, "fetch", (orig) => async function fetch(url, init) {
   return res;
 });
 
+const endpoints = new Map();
+const handle = async (o) => {
+  if (!Object.hasOwn(o, "requestId")) return false;
+  if (o.kind === 0) {
+    if (hooks.bodies.some(filterFn, o.name)) endpoints.set(o.requestId, o.name);
+    return false;
+  }
+  const endpoint = endpoints.get(o.requestId);
+  if (!endpoint) return false;
+  endpoints.delete(o.requestId);
+  if (o.result?.kind !== 0) return false;
+  const value = o.result.value;
+  if (typeof value !== "string" && (typeof value !== "object" || value === null)) return false;
+  const data = await process(endpoint, () => Promise.resolve(typeof value === "string" ? value : JSON.stringify(value)));
+  if (data === null) return false;
+  o.result.value = typeof value === "string" ? JSON.stringify(data) : data;
+  return true;
+};
+
+const processStream = async (text) => {
+  if (typeof text !== "string") return text;
+  let entries;
+  try {
+    entries = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!Array.isArray(entries)) return text;
+  let changed = false;
+  for (const o of entries) if (await handle(o)) changed = true;
+  return changed ? JSON.stringify(entries) : text;
+};
+
+let streamChain = Promise.resolve();
+const queueStream = (text) => {
+  const run = streamChain.then(() => processStream(text));
+  streamChain = run.catch(() => undefined);
+  return run;
+};
+
+replaceWith(document, "dispatchEvent", (orig) => function (e) {
+  if (e.type === "x-web:graphql-request-stream-drain" && typeof e.detail === "function") {
+    const consumer = e.detail;
+    Object.defineProperty(e, "detail", {
+      value: async (text) => {
+        let transformed;
+        try {
+          transformed = await queueStream(text);
+        } catch {
+          transformed = text;
+        }
+        consumer(transformed);
+      },
+    });
+  }
+  return orig.call(this, e);
+});
+
 let done = false;
 async function loaded() {
   if (done) return;
@@ -112,21 +170,6 @@ async function loaded() {
   if (!tsr) return;
   done = true;
 
-  const endpoints = new Map();
-  const handle = (o) => {
-    if (!Object.hasOwn(o, "requestId")) return;
-    if (o.kind === 0) {
-      if (hooks.bodies.some(filterFn, o.name)) endpoints.set(o.requestId, o.name);
-      return;
-    }
-    const endpoint = endpoints.get(o.requestId);
-    if (!endpoint) return;
-    endpoints.delete(o.requestId);
-    if (o.result?.kind !== 0 || typeof o.result.value !== "string") return;
-    return process(endpoint, () => Promise.resolve(o.result.value)).then((data) => {
-      if (data !== null) o.result.value = JSON.stringify(data);
-    });
-  };
   for (const o of tsr) {
     if (Object.hasOwn(o, "__SEROVAL_STREAM__")) {
       const pending = new Set();
