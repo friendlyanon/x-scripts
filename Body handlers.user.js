@@ -12,14 +12,14 @@
 
 const hooks = (window.__xhooks ??= { requests: [], bodies: [] });
 
-const replaceWith = (object, key, supplier) => {
+function replaceWith(object, key, supplier) {
   const orig = object[key];
   Object.defineProperty(object, key, {
     value: supplier(orig),
     writable: true,
     configurable: true,
   });
-};
+}
 
 const pick = ((fn) => (o, keys) => Object.fromEntries(keys.map(fn, o)))(function(k) {
   return [k, this[k]];
@@ -77,10 +77,10 @@ async function process(endpoint, jsonSupplier) {
   return changed ? data : null;
 }
 
-const getEndpoint = (pathname) => {
+function getEndpoint(pathname) {
   const index = pathname.lastIndexOf("/");
   return index === -1 ? pathname : pathname.slice(index + 1);
-};
+}
 
 replaceWith(window, "fetch", (orig) => async function fetch(url, init) {
   const u = new URL(typeof url === "string" ? url : url.url, location.href);
@@ -106,7 +106,7 @@ replaceWith(window, "fetch", (orig) => async function fetch(url, init) {
 });
 
 const endpoints = new Map();
-const handle = async (o) => {
+async function handle(o) {
   if (!Object.hasOwn(o, "requestId")) return false;
   if (o.kind === 0) {
     if (hooks.bodies.some(filterFn, o.name)) endpoints.set(o.requestId, o.name);
@@ -122,9 +122,9 @@ const handle = async (o) => {
   if (data === null) return false;
   o.result.value = typeof value === "string" ? JSON.stringify(data) : data;
   return true;
-};
+}
 
-const processStream = async (text) => {
+async function processStream(text) {
   if (typeof text !== "string") return text;
   let entries;
   try {
@@ -136,14 +136,15 @@ const processStream = async (text) => {
   let changed = false;
   for (const o of entries) if (await handle(o)) changed = true;
   return changed ? JSON.stringify(entries) : text;
-};
+}
 
+function noop() {}
 let streamChain = Promise.resolve();
-const queueStream = (text) => {
+function queueStream(text) {
   const run = streamChain.then(() => processStream(text));
-  streamChain = run.catch(() => undefined);
+  streamChain = run.catch(noop);
   return run;
-};
+}
 
 replaceWith(document, "dispatchEvent", (orig) => function (e) {
   if (e.type === "x-web:graphql-request-stream-drain" && typeof e.detail === "function") {
@@ -173,13 +174,12 @@ async function loaded() {
   for (const o of tsr) {
     if (Object.hasOwn(o, "__SEROVAL_STREAM__")) {
       const pending = new Set();
-      const track = (p) => {
+      function track(p) {
         if (!p) return;
         pending.add(p);
         p.finally(() => pending.delete(p)).catch(console.error);
-      };
+      }
       const oRet = o.return, oNext = o.next;
-      const noop = () => {};
       let chain = Promise.resolve();
       o.next = (value) => {
         const p = handle(value);
