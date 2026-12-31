@@ -25,13 +25,17 @@ hooks.bodies.push([
   (endpoint) => endpoints.has(endpoint),
   (key, value) => key === "__typename" && value === "TweetWithVisibilityResults",
   (objs) => {
+    let found = false;
     for (const o of objs) {
+      if (!Object.hasOwn(o, "media_visibility_results")) continue;
+      found = true;
       delete o.media_visibility_results;
+      if (Object.hasOwn(o, "limited_action_results")) continue;
       const { tweet } = o;
       delete o.tweet;
       Object.assign(o, tweet).__typename = "Tweet";
       if (Object.hasOwn(o, "__isTweetResult")) o.__isTweetResult = "Tweet";
     }
-    return true;
+    return found;
   },
 ]);
