@@ -21,24 +21,31 @@ function replaceWith(object, key, supplier) {
   });
 }
 
-const pick = ((fn) => (o, keys) => Object.fromEntries(keys.map(fn, o)))(function(k) {
-  return [k, this[k]];
-});
+function utf8Length(body) {
+  const { length } = body;
+  let bytes = 0;
+  for (let i = 0; i !== length;) {
+    const cp = body.codePointAt(i);
+    bytes += 1 + (cp > 0x7f) + (cp > 0x7ff) + (cp > 0xffff);
+    i += 1 + (cp > 0xffff);
+  }
+  return bytes;
+}
 
-const overrideKeys = ["url", "type", "redirected"];
-const resKeys = ["status", "statusText"];
-const encoder = new TextEncoder();
-const { clone } = Response.prototype;
 function withBody(res, body) {
-  const overrides = Object.assign(Object.create(null), pick(res, overrideKeys));
+  const { url, type, redirected } = res;
   const headers = new Headers(res.headers);
-  headers.set("content-length", encoder.encode(body).length);
-  const response = new Response(body, { ...pick(res, resKeys), headers });
+  headers.set("content-length", utf8Length(body));
+  const response = new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
   return Object.defineProperties(response, {
-    url: { value: overrides.url },
-    type: { value: overrides.type },
-    redirected: { value: overrides.redirected },
-    clone: { value: () => withBody(res, clone.call(response).body) },
+    url: { value: url },
+    type: { value: type },
+    redirected: { value: redirected },
+    clone: { value: () => withBody(response, body) },
   });
 }
 
@@ -46,6 +53,7 @@ function filterFn({ 0: m }) {
   return m(this);
 }
 
+const err = console.error.bind(console);
 async function process(endpoint, jsonSupplier) {
   const matched = hooks.bodies.filter(filterFn, endpoint);
   const { length } = matched;
@@ -71,7 +79,7 @@ async function process(endpoint, jsonSupplier) {
     try {
       if (await matched[i][2](array)) changed = true;
     } catch (e) {
-      console.error(e);
+      err(e);
     }
   }
   return changed ? data : null;
@@ -93,7 +101,7 @@ replaceWith(window, "fetch", (orig) => async function fetch(url, init) {
       const r = h(u, init);
       if (r) return r;
     } catch (e) {
-      console.error(e);
+      err(e);
     }
   }
 
@@ -106,15 +114,17 @@ replaceWith(window, "fetch", (orig) => async function fetch(url, init) {
 });
 
 const endpoints = new Map();
+const endpointKey = (o) => Object.hasOwn(o, "key") ? o.requestId + "\0" + o.key : o.requestId;
 async function handle(o) {
   if (!Object.hasOwn(o, "requestId")) return false;
+  const key = endpointKey(o);
   if (o.kind === 0) {
-    if (hooks.bodies.some(filterFn, o.name)) endpoints.set(o.requestId, o.name);
+    if (hooks.bodies.some(filterFn, o.name)) endpoints.set(key, o.name);
     return false;
   }
-  const endpoint = endpoints.get(o.requestId);
+  const endpoint = endpoints.get(key);
   if (!endpoint) return false;
-  endpoints.delete(o.requestId);
+  endpoints.delete(key);
   if (o.result?.kind !== 0) return false;
   const value = o.result.value;
   if (typeof value !== "string" && (typeof value !== "object" || value === null)) return false;
@@ -125,7 +135,7 @@ async function handle(o) {
 }
 
 async function processStream(text) {
-  if (typeof text !== "string") return text;
+  if (!text) return text;
   let entries;
   try {
     entries = JSON.parse(text);
@@ -134,7 +144,7 @@ async function processStream(text) {
   }
   if (!Array.isArray(entries)) return text;
   let changed = false;
-  for (const o of entries) if (await handle(o)) changed = true;
+  for (const o of entries) if (o && typeof o === "object" && await handle(o)) changed = true;
   return changed ? JSON.stringify(entries) : text;
 }
 
@@ -146,20 +156,39 @@ function queueStream(text) {
   return run;
 }
 
-replaceWith(document, "dispatchEvent", (orig) => function (e) {
+const drained = new WeakSet();
+const drainMap = new WeakMap();
+replaceWith(EventTarget.prototype, "dispatchEvent", (orig) => function (e) {
+  if (!e) return orig.call(this, e);
   if (e.type === "x-web:graphql-request-stream-drain" && typeof e.detail === "function") {
+    const array = drainMap.get(this) ?? [];
     const consumer = e.detail;
-    Object.defineProperty(e, "detail", {
-      value: async (text) => {
-        let transformed;
-        try {
-          transformed = await queueStream(text);
-        } catch {
-          transformed = text;
-        }
-        consumer(transformed);
-      },
-    });
+    async function intercept(text) {
+      let transformed = text;
+      try {
+        transformed = await queueStream(text);
+      } catch {}
+      consumer(transformed);
+    }
+    drained.add(this);
+    drainMap.delete(this);
+    for (const text of array) intercept(text);
+    Object.defineProperty(e, "detail", { value(text) { intercept(text); } });
+  } else if (e.type === "x-web:graphql-request-stream") {
+    if (drained.has(this)) {
+      queueStream(e.detail).then((transformed) => {
+        const init = { detail: transformed, cancelable: true };
+        orig.call(this, new CustomEvent("x-web:graphql-request-stream", init));
+      }).catch(noop);
+      return false;
+    }
+    const array = drainMap.get(this);
+    if (array) {
+      array.push(e.detail);
+    } else {
+      drainMap.set(this, [e.detail]);
+    }
+    return false;
   }
   return orig.call(this, e);
 });
@@ -173,26 +202,19 @@ async function loaded() {
 
   for (const o of tsr) {
     if (Object.hasOwn(o, "__SEROVAL_STREAM__")) {
-      const pending = new Set();
-      function track(p) {
-        if (!p) return;
-        pending.add(p);
-        p.finally(() => pending.delete(p)).catch(console.error);
-      }
       const oRet = o.return, oNext = o.next;
       let chain = Promise.resolve();
-      o.next = (value) => {
-        const p = handle(value);
-        track(chain = chain.catch(noop).then(() => p).finally(() => oNext(value)));
+      function enqueue(fn, value) {
+        chain = chain.catch(noop).then(() => handle(value)).finally(() => fn(value)).catch(err);
+      }
+      o.next = (value) => enqueue(oNext, value);
+      o.return = (value) => {
+        chain = chain.catch(noop).then(() => oRet(value)).catch(err);
       };
-      o.return = () => void (async () => {
-        await Promise.all(pending);
-        oRet();
-      })();
     } else {
       await handle(o);
     }
   }
 }
 
-window.hydrating = () => loaded().catch((e) => console.error(e));
+window.hydrating = () => loaded().catch(err);
