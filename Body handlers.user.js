@@ -128,7 +128,8 @@ async function handle(o) {
   if (o.result?.kind !== 0) return false;
   const value = o.result.value;
   if (typeof value !== "string" && (typeof value !== "object" || value === null)) return false;
-  const data = await process(endpoint, () => Promise.resolve(typeof value === "string" ? value : JSON.stringify(value)));
+  const jsonSupplier = async () => typeof value === "string" ? value : JSON.stringify(value);
+  const data = await process(endpoint, jsonSupplier);
   if (data === null) return false;
   o.result.value = typeof value === "string" ? JSON.stringify(data) : data;
   return true;
